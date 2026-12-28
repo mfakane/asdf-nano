@@ -62,10 +62,17 @@ download_release() {
 	case "$rc" in
 		6|7|18|28|35|52|55|56)
 			sleep 1
-			curl "${curl_opts[@]}" -o "$filename" -C - "$url" && return 0
+			if curl "${curl_opts[@]}" -o "$filename" -C - "$url"; then
+				return 0
+			fi
 			;;
 	esac
-	fail "Could not download $url"
+	# Fall back to the GNU mirror if the primary site is unavailable.
+	local mirror_url="https://ftp.gnu.org/gnu/nano/nano-${version}.tar.gz"
+	echo "* Download from $url failed; trying $mirror_url..."
+	# Start fresh so a partial download is not resumed from the mirror.
+	rm -f "$filename"
+	curl "${curl_opts[@]}" -o "$filename" "$mirror_url" || fail "Could not download $url or $mirror_url"
 }
 
 install_version() {
