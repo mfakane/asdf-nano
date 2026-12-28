@@ -20,7 +20,12 @@ sort_versions() {
 }
 
 list_github_tags() {
-	git ls-remote --tags --refs "$GH_REPO" |
+	local tags
+	if ! tags="$(git ls-remote --tags --refs "$GH_REPO")"; then
+		sleep 1
+		tags="$(git ls-remote --tags --refs "$GH_REPO")" || return 1
+	fi
+	printf '%s\n' "$tags" |
 		grep -o 'refs/tags/.*' | cut -d/ -f3- |
 		sed 's/^v//' # NOTE: You might want to adapt this sed to remove non-version strings from tags
 }
@@ -47,14 +52,27 @@ download_release() {
 	url="https://www.nano-editor.org/dist/${version_major_minor}/nano-${version}.tar.gz"
 
 	echo "* Downloading $TOOL_NAME release $version..."
-	if ! curl "${curl_opts[@]}" -o "$filename" -C - "$url"; then
-		# Fall back to the GNU mirror if the primary site is unavailable.
-		local mirror_url="https://ftp.gnu.org/gnu/nano/nano-${version}.tar.gz"
-		echo "* Download from $url failed; trying $mirror_url..."
-		# Start fresh so a partial download is not resumed from the mirror.
-		rm -f "$filename"
-		curl "${curl_opts[@]}" -o "$filename" "$mirror_url" || fail "Could not download $url or $mirror_url"
+	local rc
+	if curl "${curl_opts[@]}" -o "$filename" -C - "$url"; then
+		return 0
+	else
+		rc=$?
 	fi
+	# Retry transient connection and transfer failures, not HTTP errors such as 404.
+	case "$rc" in
+		6|7|18|28|35|52|55|56)
+			sleep 1
+			if curl "${curl_opts[@]}" -o "$filename" -C - "$url"; then
+				return 0
+			fi
+			;;
+	esac
+	# Fall back to the GNU mirror if the primary site is unavailable.
+	local mirror_url="https://ftp.gnu.org/gnu/nano/nano-${version}.tar.gz"
+	echo "* Download from $url failed; trying $mirror_url..."
+	# Start fresh so a partial download is not resumed from the mirror.
+	rm -f "$filename"
+	curl "${curl_opts[@]}" -o "$filename" "$mirror_url" || fail "Could not download $url or $mirror_url"
 }
 
 install_version() {
