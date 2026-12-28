@@ -47,7 +47,14 @@ download_release() {
 	url="https://www.nano-editor.org/dist/${version_major_minor}/nano-${version}.tar.gz"
 
 	echo "* Downloading $TOOL_NAME release $version..."
-	curl "${curl_opts[@]}" -o "$filename" -C - "$url" || fail "Could not download $url"
+	if ! curl "${curl_opts[@]}" -o "$filename" -C - "$url"; then
+		# Fall back to the GNU mirror if the primary site is unavailable.
+		local mirror_url="https://ftp.gnu.org/gnu/nano/nano-${version}.tar.gz"
+		echo "* Download from $url failed; trying $mirror_url..."
+		# Start fresh so a partial download is not resumed from the mirror.
+		rm -f "$filename"
+		curl "${curl_opts[@]}" -o "$filename" "$mirror_url" || fail "Could not download $url or $mirror_url"
+	fi
 }
 
 install_version() {
